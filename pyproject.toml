@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "basic-i2p"
-version = "0.1.0"
+version = "0.2.0"
 description = "An intentionally tiny I2P library for Python. Auto-manages the official i2pd router and gives you an I2P-only proxy, hidden-service hosting, and P2P sockets."
 readme = "README.md"
 license = { file = "LICENSE" }

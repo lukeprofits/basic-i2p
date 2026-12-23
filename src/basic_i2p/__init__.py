@@ -59,6 +59,7 @@ import tarfile
 import threading
 import time
 import zipfile
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Callable, NoReturn
 from urllib.parse import urljoin, urlparse
@@ -67,7 +68,7 @@ import requests
 from platformdirs import user_data_dir
 
 from . import i2pd_checksums
-from ._sam import I2PSocket, SAMError, SamSession, b32_address
+from ._sam import I2PSocket, SAMError, SamSession, b32_address, dest_generate
 
 try:
     from importlib.metadata import PackageNotFoundError
@@ -150,6 +151,7 @@ class I2PDataDirLocked(I2PError):
 __all__ = [
     "ensure_running", "start", "is_running", "proxy_url", "stop", "i2pd_version",
     "my_destination", "host_service", "connect", "listen",
+    "bridge", "Bridge",
     "I2PSocket", "I2PListener", "b32_address",
     "I2PError", "I2PBinaryNotFound", "I2PBootstrapTimeout", "I2PDataDirLocked",
     "SAMError",
@@ -1156,6 +1158,20 @@ class I2pdManager:
         self._session_kinds[name] = persistent
         return session
 
+    def bridge(self, name: str) -> Bridge:
+        """See the module's :func:`bridge`."""
+        assert self._sam_port is not None
+        if name in self._sessions:
+            raise ValueError(
+                f"identity {name!r} is open in this process, and only one "
+                "program can run a destination. Use a different name."
+            )
+        pair = self._load_keypair(name)
+        if pair is None:
+            pair = dest_generate("127.0.0.1", self._sam_port)
+            self._save_keypair(name, *pair)
+        return Bridge("127.0.0.1", self._sam_port, b32_address(pair[0]), pair[1])
+
     def my_destination(self, name: str, persistent: bool) -> str:
         return self._session(name, persistent).b32
 
@@ -1490,6 +1506,30 @@ def listen(name: str = _DEFAULT_NAME, persistent: bool = True) -> I2PListener:
         mgr = _running_manager()
         session = mgr.open_session(name, persistent)
         return I2PListener(session, alive=mgr.is_running)
+
+
+@dataclass(frozen=True)
+class Bridge:
+    """What a program needs to run a destination of its own on this router."""
+
+    host: str
+    port: int
+    #: its ``.b32.i2p`` address
+    address: str
+    #: its private key, in I2P's base64: whoever has it is that address
+    private_key: str = field(repr=False)
+
+
+def bridge(name: str) -> Bridge:
+    """The running router's SAM bridge, and a destination on it for another
+    program to open: one that speaks SAM itself, and is not Python.
+
+    The key is made once for ``name`` and kept, as for :func:`listen`, so the
+    address is the same each time. It must not be a name used in this process.
+    Raises if i2pd isn't running.
+    """
+    with _lock:
+        return _running_manager().bridge(name)
 
 
 def stop() -> None:

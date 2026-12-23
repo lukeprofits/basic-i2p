@@ -416,3 +416,27 @@ def test_b32_address_rejects_garbage():
     from basic_i2p._sam import SAMError, b32_address
     with pytest.raises(SAMError):
         b32_address("!!! not base64 !!!")
+
+
+def test_bridge_keeps_one_key_a_name_and_never_shows_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(basic_i2p, "DATA_DIR", tmp_path)
+    basic_i2p._keys_dir().mkdir(parents=True)  # as a start does
+    made = []
+
+    def generate(host, port):
+        made.append((host, port))
+        # a destination is at least 387 bytes: 516 characters
+        return "A" * 516, "PRIVATE" + "A" * 877
+
+    monkeypatch.setattr(basic_i2p, "dest_generate", generate)
+    mgr = basic_i2p.I2pdManager()
+    mgr._sam_port = 7656
+    one, again = mgr.bridge("kubo"), mgr.bridge("kubo")
+    assert one == again and made == [("127.0.0.1", 7656)]
+    assert (one.host, one.port) == ("127.0.0.1", 7656)
+    assert one.address == basic_i2p.b32_address("A" * 516)
+    assert "PRIVATE" not in repr(one)
+    # one destination, one program: not a name this process has open
+    mgr._sessions["mine"] = object()
+    with pytest.raises(ValueError, match="only one"):
+        mgr.bridge("mine")

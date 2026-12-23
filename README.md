@@ -134,6 +134,13 @@ print(requests.get("http://<address from A>",
 
 Or skip HTTP entirely and use raw sockets with `listen()` on A and `connect()` on B.
 
+To give a destination to another program, one that speaks SAM itself, ask for the
+bridge. The key is kept under the name, as for `listen()`:
+
+```python
+b = basic_i2p.bridge("my-other-program")   # b.host, b.port, b.address, b.private_key
+```
+
 ### Updating the pinned i2pd version
 
 The version is pinned in `basic_i2p/__init__.py` (`I2PD_VERSION`).
