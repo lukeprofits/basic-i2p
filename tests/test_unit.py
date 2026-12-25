@@ -94,6 +94,15 @@ def test_the_router_in_a_linux_wheel_comes_before_the_systems(tmp_path, monkeypa
         assert basic_i2p._find_or_install_i2pd() == placed
 
 
+def test_a_router_started_again_has_the_ports_it_had_if_they_are_free():
+    port = basic_i2p._free_tcp_port()
+    assert basic_i2p._free_tcp_port(port) == port
+    with _socket.socket() as taken:
+        taken.bind(("127.0.0.1", port))
+        taken.listen()
+        assert basic_i2p._free_tcp_port(port) != port
+
+
 def test_linux_error_names_apt():
     with mock.patch("platform.system", return_value="Linux"), \
          mock.patch("platform.machine", return_value="x86_64"):

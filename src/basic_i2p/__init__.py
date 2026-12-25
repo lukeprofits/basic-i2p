@@ -796,10 +796,19 @@ def _secure_mkdir(path: Path, mode: int = 0o700) -> None:
         path.mkdir(parents=True, exist_ok=True)
 
 
-def _free_tcp_port() -> int:
-    """Grab a free loopback port. There is an unavoidable race between closing
+def _free_tcp_port(before: int | None = None) -> int:
+    """Grab a free loopback port, ``before`` if that one is free. There is an unavoidable race between closing
     the probe socket and i2pd binding it, but on a single-user box it is
     effectively never lost, and a genuine clash surfaces as a startup error."""
+    if before is not None:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if sys.platform != "win32":  # connections of the last run may linger
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("127.0.0.1", before))
+                return before
+            except OSError:
+                pass  # somebody else has it now
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -897,9 +906,8 @@ class I2pdManager:
             return
         self._initialised = False
 
-        # A relaunch (crash recovery, stop→start) gets fresh ports; any session
-        # from the previous router is dead even though its local state still
-        # says open. Drop them so callers get freshly created sessions.
+        # Any session from the previous router is dead even though its local
+        # state still says open. Drop them so callers get freshly created ones.
         for session in self._sessions.values():
             session.close()
         self._sessions.clear()
@@ -915,8 +923,11 @@ class I2pdManager:
         _secure_mkdir(self._data_dir, mode=0o700)
         _secure_mkdir(_keys_dir(), mode=0o700)
 
-        self._http_port = HTTP_PROXY_PORT if HTTP_PROXY_PORT is not None else _free_tcp_port()
-        self._sam_port = SAM_PORT if SAM_PORT is not None else _free_tcp_port()
+        # The ports of the last run if they are free: a program that was given
+        # them (see bridge()) finds a router that crashed and was started again.
+        self._http_port = (HTTP_PROXY_PORT if HTTP_PROXY_PORT is not None
+                           else _free_tcp_port(self._http_port))
+        self._sam_port = SAM_PORT if SAM_PORT is not None else _free_tcp_port(self._sam_port)
 
         self._launch()
         try:
