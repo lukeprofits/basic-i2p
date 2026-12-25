@@ -26,3 +26,6 @@ htmlcov/
 .DS_Store
 .idea/
 .vscode/
+
+# The Linux router as built, checked against LINUX_SHA256 when it is packed
+dist-i2pd/

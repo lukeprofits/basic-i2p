@@ -27,15 +27,9 @@ pip install basic-i2p
 
 On **Windows** and **macOS**, the first call downloads the official i2pd binary (~4 MB, SHA-512 verified) into your per-user data directory and starts it as a background subprocess. It stops automatically when your program exits.
 
-On **Linux** there is no portable official i2pd build (every release package dynamic-links distro-specific libraries), so `basic-i2p` uses a system i2pd — install it once:
+On **Linux** (64-bit x86 and ARM) the router comes inside the package, so there is nothing else to install and no root is needed. The i2pd project publishes no build that runs on every distribution, so this one is built from its source by [`scripts/build_linux_i2pd.sh`](scripts/build_linux_i2pd.sh), unchanged and self-contained. The build is reproducible: run the script and you get the same bytes.
 
-```
-sudo apt install i2pd      # Debian / Ubuntu (Ubuntu 24.04: use the PPA, below)
-sudo dnf install i2pd      # Fedora
-sudo pacman -S i2pd        # Arch
-```
-
-`basic-i2p` then finds `i2pd` on your `PATH` automatically. (See [Troubleshooting](#troubleshooting) for the official i2pd repo and manual-placement options.)
+On anything else, `basic-i2p` uses an `i2pd` from your `PATH`. (See [Troubleshooting](#troubleshooting).)
 
 ### Usage
 
@@ -82,7 +76,7 @@ First bootstrap takes roughly **1–5 minutes** (reseeding, then building tunnel
 
 All failures raise `basic_i2p.I2PError`. Subclasses, all with actionable messages:
 
-- `I2PBinaryNotFound` — no i2pd binary and auto-download failed or isn't available for this platform (e.g. Linux with no system i2pd installed). The message tells you exactly how to install it.
+- `I2PBinaryNotFound` — no i2pd binary and auto-download failed or isn't available for this platform (e.g. 32-bit ARM with no system i2pd installed). The message tells you exactly how to install it.
 - `I2PBootstrapTimeout` — i2pd didn't reseed and build tunnels in time (default 300 s). Slow or blocked network.
 - `I2PDataDirLocked` — another i2pd process owns the data directory. One process per data dir.
 - `SAMError` — a SAM operation (hosting, connecting, name lookup) failed; the message carries the router's own reason (e.g. `CANT_REACH_PEER`).
@@ -156,7 +150,7 @@ The script fetches PurpleI2P's signed `SHA512SUMS` and verifies its OpenPGP sign
 
 **Slow first run.** First bootstrap reseeds and builds tunnels through the live I2P network — 1–5 minutes is normal. Subsequent starts reuse the cached netdb. The router data lives in `platformdirs.user_data_dir("basic_i2p")` so it survives reinstalls. To wipe it, delete that directory.
 
-**`I2PBinaryNotFound` on Linux.** Install a system i2pd (`sudo apt install i2pd`, or see the [official repo](https://repo.i2pd.xyz)). Alternatively, place an i2pd binary at the path printed in the error message and `basic-i2p` will use it.
+**`I2PBinaryNotFound` on Linux.** You have the plain package and not a Linux wheel: a machine that is not 64-bit x86 or ARM, or an install from source. Install a system i2pd (`sudo apt install i2pd`, or see the [official repo](https://repo.i2pd.xyz)). Alternatively, place an i2pd binary at the path printed in the error message and `basic-i2p` will use it.
 
 **i2pd exits within a minute of starting.** An old router: Ubuntu 24.04's packaged i2pd is 2.49.0, which aborts about 30 seconds into every start on today's network. The error names the version when this is likely. Install a current one from the i2pd project's PPA:
 
@@ -196,8 +190,9 @@ One thing worth knowing: `basic-i2p` gives you I2P's *transport* anonymity. Your
 
 `basic-i2p` runs the official i2pd router as a subprocess and talks to it over I2P's [SAM v3](https://geti2p.net/en/docs/api/samv3) bridge (a tiny built-in client — no heavyweight dependencies). Bootstrap readiness is confirmed by building a probe tunnel over SAM rather than scraping logs; hosting is a SAM `STREAM FORWARD`; P2P sockets are SAM `STREAM CONNECT` / `STREAM ACCEPT`; shutdown is a clean `SIGTERM`.
 
-- **Auto-download** (Windows/macOS): the binary fetches from the PurpleI2P GitHub release on first use, checksum-verified, and cached per-user. The Python wheel stays tiny because it ships no router binary.
-- **System i2pd** (Linux): a `i2pd` on your `PATH` is used directly, so you get your distro's signed, security-updated build.
+- **Auto-download** (Windows/macOS): the binary fetches from the PurpleI2P GitHub release on first use, checksum-verified, and cached per-user. 
+- **In the wheel** (64-bit Linux): a self-contained router, built from source and checked against a hash in this repository before it is packed. To use your own instead, place it at `~/.local/share/basic_i2p/bin/linux-x86_64/i2pd`; it wins.
+- **System i2pd** (anything else): an `i2pd` on your `PATH`.
 - **Reseed certificates** are bundled from a GPG-verified release and passed to i2pd with `--certsdir`, so a from-scratch reseed works even on the binary-only macOS build.
 - **PyInstaller / Briefcase friendly:** respects `sys._MEIPASS`; a pre-placed binary in the user data dir skips the download entirely (air-gapped deploys).
 - **Dependencies:** just `requests` and `platformdirs`.
@@ -210,4 +205,4 @@ If you want to add functionality, open a PR. I'll merge it if it keeps the libra
 
 MIT for this library. See [LICENSE](LICENSE).
 
-The i2pd binary is **not** part of this package — on Windows/macOS it is downloaded from the PurpleI2P project on first use, and on Linux it comes from your system package manager. i2pd is licensed under the [BSD 3-Clause license](https://github.com/PurpleI2P/i2pd/blob/openssl/LICENSE). The reseed certificates bundled for verification are likewise from the i2pd project and covered by its license.
+On Windows and macOS the i2pd binary is downloaded from the PurpleI2P project on first use. The Linux wheels contain one built from its source; the licenses of all that is in it are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), and beside the binary in the wheel. i2pd is licensed under the [BSD 3-Clause license](https://github.com/PurpleI2P/i2pd/blob/openssl/LICENSE). The reseed certificates bundled for verification are likewise from the i2pd project and covered by its license.

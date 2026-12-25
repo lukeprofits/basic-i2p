@@ -15,6 +15,7 @@ import socket as _socket
 import sys as _sys
 import tarfile
 import zipfile
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -69,6 +70,28 @@ def test_platform_key_uses_system_i2pd(system, machine):
         with pytest.raises(I2PBinaryNotFound) as exc:
             _platform_key()
     assert "PATH" in str(exc.value)
+
+
+def test_the_router_in_a_linux_wheel_comes_before_the_systems(tmp_path, monkeypatch):
+    """Distributions carry old routers, and one of them aborts; a router placed by
+    hand still wins over both."""
+    monkeypatch.setattr(basic_i2p, "_base_dir", lambda: tmp_path / "package")
+    monkeypatch.setattr(basic_i2p, "user_data_dir", lambda _name: str(tmp_path / "user"))
+    monkeypatch.setattr("shutil.which", lambda _name: "/usr/bin/i2pd")
+    monkeypatch.setattr("platform.system", lambda: "Linux")
+    monkeypatch.setattr(_sys, "platform", "linux")
+    for said, machine in (("x86_64", "x86_64"), ("arm64", "aarch64")):
+        monkeypatch.setattr("platform.machine", lambda said=said: said)
+        assert basic_i2p._find_or_install_i2pd() == Path("/usr/bin/i2pd")
+        inside = tmp_path / "package" / "bin" / f"linux-{machine}" / "i2pd"
+        inside.parent.mkdir(parents=True)
+        inside.write_bytes(b"router")
+        assert basic_i2p._find_or_install_i2pd() == inside
+        assert _os.name == "nt" or _os.access(inside, _os.X_OK)
+        placed = tmp_path / "user" / "bin" / f"linux-{said}" / "i2pd"
+        placed.parent.mkdir(parents=True)
+        placed.write_bytes(b"mine")
+        assert basic_i2p._find_or_install_i2pd() == placed
 
 
 def test_linux_error_names_apt():

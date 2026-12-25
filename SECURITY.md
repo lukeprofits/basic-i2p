@@ -3,8 +3,8 @@
 basic_i2p runs the **official i2pd router**. It does not implement any part of
 the I2P protocol itself. Your anonymity properties are exactly those of the
 i2pd binary — the C++ router maintained by the PurpleI2P project — either
-auto-downloaded from an official release (Windows/macOS) or installed from your
-distribution (Linux).
+auto-downloaded from an official release (Windows/macOS) or built from the
+project's source and carried in the wheel (64-bit Linux).
 
 ## Supply-chain / binary trust
 
@@ -42,9 +42,14 @@ The threat we defend against: an attacker who can tamper with the binary you run
    renames into place, so an interrupted install never leaves a half-populated
    tree.
 
-6. **On Linux, your distro's binary.** There is no portable official i2pd
-   build, so Linux uses the `i2pd` on your `PATH` — the signed, security-updated
-   package from apt/dnf/pacman. We never download an unverifiable Linux binary.
+6. **On 64-bit Linux, a build anybody can repeat.** There is no portable official
+   build, so the wheel carries one. `scripts/build_linux_i2pd.sh` makes it from the
+   source releases of i2pd, OpenSSL, zlib and Boost, each pinned by SHA-256, with a
+   pinned compiler, and changes none of them. The result's own hash is in
+   `i2pd_checksums.py` (`LINUX_SHA256`). The release workflow builds it again from
+   nothing on a machine that is not the author's, and publishes only if the bytes are
+   the same. You can do the same. A security fix in i2pd or OpenSSL reaches you by a new
+   release of this package, not by your distribution: update it, or place your own.
 
 7. **No pure-Python I2P.** We deliberately do not reimplement the router or use
    an unmaintained reimplementation. Those lag the real protocol's security

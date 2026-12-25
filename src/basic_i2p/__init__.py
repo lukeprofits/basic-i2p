@@ -88,7 +88,7 @@ APP_NAME = "basic_i2p"
 
 # Pinned i2pd release. To bump: change this, run scripts/refresh_checksums.py,
 # commit. Read the *running* router's version at runtime via i2pd_version().
-I2PD_VERSION = "2.60.0"
+I2PD_VERSION = "3.0.0"
 
 # Official i2pd distribution: signed release archives on GitHub. GitHub serves
 # asset bytes off *.githubusercontent.com, so both are allowed as redirect
@@ -173,8 +173,9 @@ def _base_dir() -> Path:
 # Platform keys match the official archive naming: PurpleI2P publishes static
 # builds only for Windows x86_64 and macOS x86_64 (the macOS build runs on
 # Apple Silicon via Rosetta 2). Linux has no portable official build — every
-# release .deb/.rpm dynamic-links distro-specific boost/openssl — so Linux
-# uses a system i2pd instead (see _raise_use_system_i2pd).
+# release .deb/.rpm dynamic-links distro-specific boost/openssl — so the Linux
+# wheels carry one we build from the same sources (scripts/build_linux_i2pd.sh),
+# and anywhere else a system i2pd is used (see _raise_use_system_i2pd).
 _SUPPORTED_PLATFORMS = ("win64", "osx")
 
 
@@ -214,7 +215,10 @@ def _raise_use_system_i2pd(system: str, machine: str, label: str) -> NoReturn:
         hint = "  Install i2pd via your package manager.\n"
     manual = _manual_binary_path()
     raise I2PBinaryNotFound(
-        f"No official static i2pd build for {label}.\n"
+        f"This install carries no i2pd for {label}, and there is no official "
+        f"static build to fetch.\n"
+        f"  Wheels for 64-bit Linux (x86_64, aarch64) have one inside: "
+        f"pip install --only-binary :all: basic-i2p\n"
         f"  Auto-download is available for: {', '.join(_SUPPORTED_PLATFORMS)}.\n"
         f"  basic_i2p will use an `i2pd` binary already on your PATH if present:\n"
         f"{hint}"
@@ -258,6 +262,17 @@ def _bundled_binary_path() -> Path:
     """Path inside the installed wheel — for pre-placed binaries
     (PyInstaller / Briefcase / air-gapped deploys)."""
     return _base_dir() / "bin" / _platform_key() / _binary_name()
+
+
+def _linux_binary_path() -> Path | None:
+    """The router inside the Linux wheel for this machine, if this is one."""
+    if platform.system().lower() != "linux":
+        return None
+    machine = {"amd64": "x86_64", "arm64": "aarch64"}.get(
+        platform.machine().lower(), platform.machine().lower()
+    )
+    path = _base_dir() / "bin" / f"linux-{machine}" / _binary_name()
+    return path if path.exists() else None
 
 
 def _certificates_dir() -> Path:
@@ -658,14 +673,17 @@ def _find_or_install_i2pd() -> Path:
     try:
         _platform_key()
     except I2PBinaryNotFound:
-        # No static build for this platform (e.g. Linux), so the bundle-shaped
-        # paths below can't exist. Honour the escape hatches the error message
-        # advertises — a manually placed binary, then a system i2pd on PATH —
-        # before giving up.
+        # Nothing to download for this platform (e.g. Linux). A manually placed
+        # binary wins, then the one inside a Linux wheel, then a system i2pd on
+        # PATH: distributions carry old ones, and one of them aborts.
         manual = _manual_binary_path()
         if manual.exists():
             _ensure_exec(manual)
             return manual
+        inside = _linux_binary_path()
+        if inside is not None:
+            _ensure_exec(inside)
+            return inside
         on_path = shutil.which("i2pd")
         if on_path:
             logger.info("Using system-installed i2pd at %s", on_path)
