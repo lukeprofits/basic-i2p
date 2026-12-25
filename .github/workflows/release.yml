@@ -30,7 +30,7 @@ jobs:
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
       - name: Build
         run: |
-          python -m pip install --upgrade pip build twine wheel ziglang==0.17.1
+          python -m pip install --upgrade pip build twine wheel ziglang==0.17.1 requests platformdirs
           python -m build
       # From the projects' sources, from nothing: build_wheels.py refuses it unless
       # it is, byte for byte, the build whose hash is in this repository
@@ -42,7 +42,6 @@ jobs:
       - name: Check
         run: |
           twine check dist/*
-          pip install requests platformdirs
           pip install --no-index --find-links dist --no-deps basic-i2p
           python -c "import basic_i2p; p=basic_i2p._find_or_install_i2pd(); print(p); assert 'site-packages' in str(p)"
           "$(python -c 'import basic_i2p; print(basic_i2p._find_or_install_i2pd())')" --version
