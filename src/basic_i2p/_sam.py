@@ -169,14 +169,6 @@ class I2PSocket:
     def fileno(self) -> int:
         return self._sock.fileno()
 
-    def shutdown(self, how: int = socket.SHUT_RDWR) -> None:
-        """Hang up. Unlike :meth:`close`, it also ends a ``recv`` waiting in
-        another thread, which then gets ``b""``. Close it afterwards."""
-        try:
-            self._sock.shutdown(how)
-        except OSError:
-            pass  # the other side was first
-
     def close(self) -> None:
         try:
             self._sock.close()

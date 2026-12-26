@@ -52,7 +52,6 @@ print(addr)                          # → "<52 chars>.b32.i2p"  (share this)
 sock = basic_i2p.connect("otherpeer….b32.i2p")
 sock.sendall(b"hello")
 print(sock.recv(4096))
-sock.shutdown()                      # hang up: ends a recv waiting in another thread too
 sock.close()
 
 listener = basic_i2p.listen()        # your own destination
