@@ -896,10 +896,29 @@ class I2pdManager:
         # the other kind must fail, not silently hand back the wrong identity.
         self._session_kinds: dict[str, bool] = {}
         self._initialised = False
+        # Set by stop() from another thread while start() is under way.
+        self._starting = False
+        self._given_up = False
 
     # ---------------- startup ----------------
 
+    def give_up_starting(self) -> None:
+        """End a start() under way in another thread: it raises, and soon."""
+        if self._starting:
+            self._given_up = True
+            proc = self._process
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+
     def start(self, timeout: float) -> None:
+        self._given_up = False
+        self._starting = True
+        try:
+            self._start(timeout)
+        finally:
+            self._starting = False
+
+    def _start(self, timeout: float) -> None:
         # Guard on liveness, not just the flag: a crashed i2pd leaves
         # _initialised True but a dead process, so re-entry must relaunch.
         if self.is_running():
@@ -931,6 +950,8 @@ class I2pdManager:
 
         self._launch()
         try:
+            if self._given_up:  # just before there was a process to end
+                raise I2PError("stopped while it was starting")
             self._await_ready(timeout)
         except BaseException:
             self._kill_process()
@@ -1562,8 +1583,14 @@ def bridge(name: str) -> Bridge:
 
 
 def stop() -> None:
-    """Stop the i2pd process if running. Safe to call repeatedly and at exit."""
+    """Stop the i2pd process if running. Safe to call repeatedly and at exit.
+
+    A start under way in another thread is ended, not waited for: it raises there.
+    """
     global _manager
+    starting = _manager
+    if starting is not None:
+        starting.give_up_starting()
     with _lock:
         if _manager is not None:
             _manager.stop()

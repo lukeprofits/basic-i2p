@@ -12,8 +12,11 @@ import base64
 import io
 import os as _os
 import socket as _socket
+import subprocess as _subprocess
 import sys as _sys
 import tarfile
+import threading as _threading
+import time as _time
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -101,6 +104,40 @@ def test_a_router_started_again_has_the_ports_it_had_if_they_are_free():
         taken.bind(("127.0.0.1", port))
         taken.listen()
         assert basic_i2p._free_tcp_port(port) != port
+
+
+def test_a_stop_ends_a_start_under_way(tmp_path, monkeypatch):
+    """A router with no network takes the whole timeout to start; stop() from
+    another thread used to wait for that."""
+    monkeypatch.setattr(basic_i2p, "_manager", None)
+    monkeypatch.setattr(basic_i2p, "_find_or_install_i2pd", lambda: Path("i2pd"))
+    monkeypatch.setattr(basic_i2p, "_router_version", lambda _binary: None)
+    monkeypatch.setattr(basic_i2p, "DATA_DIR", tmp_path)
+
+    def launch(self):
+        self._log_path = tmp_path / "log"
+        self._process = _subprocess.Popen([_sys.executable, "-c", "input()"],
+                                          stdin=_subprocess.PIPE)
+
+    monkeypatch.setattr(basic_i2p.I2pdManager, "_launch", launch)
+    raised = []
+
+    def start():
+        try:
+            basic_i2p.ensure_running(60)
+        except basic_i2p.I2PError as exc:
+            raised.append(exc)
+
+    starting = _threading.Thread(target=start)
+    starting.start()
+    while basic_i2p._manager is None or basic_i2p._manager._process is None:
+        _time.sleep(0.01)
+    process = basic_i2p._manager._process
+    began = _time.monotonic()
+    basic_i2p.stop()
+    starting.join(20)
+    assert raised and _time.monotonic() - began < 20
+    process.communicate()
 
 
 def test_linux_error_names_apt():
