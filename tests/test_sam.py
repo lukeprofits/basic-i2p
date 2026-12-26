@@ -395,3 +395,18 @@ def test_create_rejects_tampered_private_key(sam):
                    pub_b64=_make_dest(3), priv_b64=_make_dest(3) + " EXTRA=1")
     with pytest.raises(SAMError):
         s.create()
+
+
+def test_shutdown_ends_a_recv_waiting_in_another_thread() -> None:
+    ours, theirs = socket.socketpair()
+    sock = I2PSocket(ours)
+    got: list[bytes] = []
+    waiting = threading.Thread(target=lambda: got.append(sock.recv(10)), daemon=True)
+    waiting.start()
+    time.sleep(0.1)
+    sock.shutdown()
+    waiting.join(5)
+    assert got == [b""]
+    theirs.close()
+    sock.close()
+    sock.shutdown()  # after it is closed, or twice, is harmless
