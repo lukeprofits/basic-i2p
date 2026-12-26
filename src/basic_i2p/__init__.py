@@ -1208,7 +1208,7 @@ class I2pdManager:
         self._session_kinds[name] = persistent
         return session
 
-    def bridge(self, name: str) -> Bridge:
+    def bridge(self, name: str, persistent: bool = True) -> Bridge:
         """See the module's :func:`bridge`."""
         assert self._sam_port is not None
         if name in self._sessions:
@@ -1216,10 +1216,11 @@ class I2pdManager:
                 f"identity {name!r} is open in this process, and only one "
                 "program can run a destination. Use a different name."
             )
-        pair = self._load_keypair(name)
+        pair = self._load_keypair(name) if persistent else None
         if pair is None:
             pair = dest_generate("127.0.0.1", self._sam_port)
-            self._save_keypair(name, *pair)
+            if persistent:
+                self._save_keypair(name, *pair)
         return Bridge("127.0.0.1", self._sam_port, b32_address(pair[0]), pair[1])
 
     def my_destination(self, name: str, persistent: bool) -> str:
@@ -1570,16 +1571,17 @@ class Bridge:
     private_key: str = field(repr=False)
 
 
-def bridge(name: str) -> Bridge:
+def bridge(name: str, *, persistent: bool = True) -> Bridge:
     """The running router's SAM bridge, and a destination on it for another
     program to open: one that speaks SAM itself, and is not Python.
 
     The key is made once for ``name`` and kept, as for :func:`listen`, so the
-    address is the same each time. It must not be a name used in this process.
+    address is the same each time. With ``persistent=False`` it is a new one each
+    time, and written down nowhere. It must not be a name used in this process.
     Raises if i2pd isn't running.
     """
     with _lock:
-        return _running_manager().bridge(name)
+        return _running_manager().bridge(name, persistent)
 
 
 def stop() -> None:

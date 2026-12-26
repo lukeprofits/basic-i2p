@@ -135,6 +135,8 @@ bridge. The key is kept under the name, as for `listen()`:
 b = basic_i2p.bridge("my-other-program")   # b.host, b.port, b.address, b.private_key
 ```
 
+With `persistent=False` the address is a new one each time, and its key is not kept.
+
 ### Updating the pinned i2pd version
 
 The version is pinned in `basic_i2p/__init__.py` (`I2PD_VERSION`).

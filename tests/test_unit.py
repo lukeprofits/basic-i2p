@@ -509,3 +509,8 @@ def test_bridge_keeps_one_key_a_name_and_never_shows_it(tmp_path, monkeypatch):
     mgr._sessions["mine"] = object()
     with pytest.raises(ValueError, match="only one"):
         mgr.bridge("mine")
+    # and one for the occasion: made anew, and written down nowhere
+    kept = sorted(tmp_path.rglob("*"))
+    mgr.bridge("passing", persistent=False)
+    mgr.bridge("passing", persistent=False)
+    assert len(made) == 3 and sorted(tmp_path.rglob("*")) == kept
