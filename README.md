@@ -215,3 +215,5 @@ If you want to add functionality, open a PR. I'll merge it if it keeps the libra
 MIT for this library. See [LICENSE](LICENSE).
 
 On Windows and macOS the i2pd binary is downloaded from the PurpleI2P project on first use. The Linux wheels contain one built from its source; the licenses of all that is in it are in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt), and beside the binary in the wheel. i2pd is licensed under the [BSD 3-Clause license](https://github.com/PurpleI2P/i2pd/blob/openssl/LICENSE). The reseed certificates bundled for verification are likewise from the i2pd project and covered by its license.
+**If an address has gone.** I2pd is fetched from where its project publishes it, and what comes is taken only if its hash is the one in this package. Should those addresses close one day, set `BASIC_I2P_FROM` to any https address that has the same file.
+

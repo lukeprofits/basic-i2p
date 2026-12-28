@@ -343,6 +343,8 @@ def _check_redirect_origin(final_url: str) -> None:
     if parsed.scheme != "https":
         raise I2PBinaryNotFound(f"Refusing non-HTTPS download URL {final_url!r}.")
     host = (parsed.hostname or "").lower()
+    if host and host == (urlparse(os.environ.get('BASIC_I2P_FROM', "")).hostname or "").lower():
+        return  # its owner said so, and the hash decides what is taken
     for allowed in _ALLOWED_DOWNLOAD_HOSTS:
         if host == allowed or host.endswith("." + allowed):
             return
@@ -387,6 +389,19 @@ class _PinnedRedirectAdapter(requests.adapters.HTTPAdapter):
         return resp
 
 
+#: However slowly it comes, a download is given up on after this long
+_LONGEST_DOWNLOAD_S = 3600.0
+
+
+def _on_path(name: str) -> str | None:
+    """A system-installed ``name``. Not one in the current folder: Windows looks there
+    before anywhere else, and that may be where downloads go."""
+    found = shutil.which(name)
+    if found is None or Path(found).resolve().parent == Path.cwd().resolve():
+        return None
+    return found
+
+
 def _download_session() -> requests.Session:
     try:
         from urllib3.util.retry import Retry
@@ -419,6 +434,7 @@ def _download(url: str, dest: Path, timeout: int = _DOWNLOAD_TIMEOUT) -> str:
     received = 0
     last_pct = -1
     dest.parent.mkdir(parents=True, exist_ok=True)
+    began = time.monotonic()
     with _download_session() as session, session.get(url, stream=True, timeout=timeout) as r:
         _check_redirect_origin(r.url)
         r.raise_for_status()
@@ -427,6 +443,10 @@ def _download(url: str, dest: Path, timeout: int = _DOWNLOAD_TIMEOUT) -> str:
             for chunk in r.iter_content(chunk_size=1 << 16):
                 if not chunk:
                     continue
+                if time.monotonic() - began > _LONGEST_DOWNLOAD_S:
+                    raise requests.Timeout(
+                        f"{url} was still coming after {_LONGEST_DOWNLOAD_S:.0f} s"
+                    )
                 received += len(chunk)
                 if received > _MAX_DOWNLOAD_BYTES:
                     raise I2PBinaryNotFound(
@@ -441,6 +461,8 @@ def _download(url: str, dest: Path, timeout: int = _DOWNLOAD_TIMEOUT) -> str:
                     if pct >= last_pct + 10:
                         logger.info("  %3d%%  (%d / %d bytes)", pct, received, total)
                         last_pct = pct
+            fh.flush()
+            os.fsync(fh.fileno())
     return hasher.hexdigest().lower()
 
 
@@ -614,21 +636,36 @@ def _write_provenance(root: Path, url: str, sha512_hex: str) -> None:
         pass
 
 
+def _sweep(folder: Path) -> None:
+    """What a download that was killed left there more than a day ago."""
+    for left in folder.glob("*.partial"):
+        try:
+            if time.time() - left.stat().st_mtime > 86400:
+                left.unlink()
+        except OSError:
+            pass
+
+
 def _auto_download_i2pd(root: Path) -> None:
-    url = _archive_url()
+    url = os.environ.get("BASIC_I2P_FROM") or _archive_url()
     expected = _expected_sha512()
     _check_disk_space(root.parent)
 
-    root.mkdir(parents=True, exist_ok=True)
-    archive_tmp = root / (_archive_name() + ".partial")
-    archive_tmp.unlink(missing_ok=True)
+    root.parent.mkdir(parents=True, exist_ok=True)
+    _sweep(root.parent)
+    # names of its own: with one name for all, a second program fetching at the same
+    # moment had its bytes unpacked under the first one's checked hash
+    mine = secrets.token_hex(6)
+    archive_tmp = root.parent / f"{_archive_name()}.{mine}.partial"
 
     try:
         actual = _download(url, archive_tmp)
     except (requests.RequestException, OSError) as exc:
         archive_tmp.unlink(missing_ok=True)
         raise I2PBinaryNotFound(
-            f"Failed to download i2pd {I2PD_VERSION} for {_platform_key()} from {url}: {exc}"
+            f"Failed to download i2pd {I2PD_VERSION} for {_platform_key()} from {url}: {exc}. "
+            f"Set BASIC_I2P_FROM to an https address that has {_archive_name()} (SHA-512 "
+            f"{expected})"
         ) from exc
     if not hmac.compare_digest(actual, expected):
         archive_tmp.unlink(missing_ok=True)
@@ -639,9 +676,7 @@ def _auto_download_i2pd(root: Path) -> None:
 
     # Extract into a sibling staging dir, then atomic-rename the tree into place
     # so an interrupted extract never leaves a half-populated install.
-    staging = root.parent / (root.name + ".staging")
-    if staging.exists():
-        shutil.rmtree(staging, ignore_errors=True)
+    staging = root.parent / f"{root.name}.{mine}.staging"
     try:
         _extract_archive(archive_tmp, staging)
         binary = staging / _binary_name()
@@ -684,7 +719,7 @@ def _find_or_install_i2pd() -> Path:
         if inside is not None:
             _ensure_exec(inside)
             return inside
-        on_path = shutil.which("i2pd")
+        on_path = _on_path("i2pd")
         if on_path:
             logger.info("Using system-installed i2pd at %s", on_path)
             return Path(on_path)
@@ -700,7 +735,7 @@ def _find_or_install_i2pd() -> Path:
         _ensure_exec(bundled)
         return bundled
 
-    on_path = shutil.which("i2pd")
+    on_path = _on_path("i2pd")
     if on_path:
         logger.info("Using system-installed i2pd at %s", on_path)
         return Path(on_path)
@@ -973,7 +1008,7 @@ class I2pdManager:
             # No --daemon: i2pd runs in the foreground by default, which is what
             # we want (we manage it as a subprocess). --daemon is a bare switch,
             # not a boolean option, so passing it a value is a hard error.
-            "--log=file", f"--logfile={self._log_path}", "--loglevel=warn",
+            "--log=file", f"--logfile={self._log_path}", "--loglevel=error",
             # I2P-only: we never configure an outproxy, so i2pd's HTTP proxy
             # returns an error for a clearnet host rather than leaking it to an
             # exit. No outproxy is i2pd's default and we run on a fresh data
