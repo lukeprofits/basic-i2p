@@ -151,7 +151,7 @@ class I2PDataDirLocked(I2PError):
 __all__ = [
     "ensure_running", "start", "is_running", "proxy_url", "stop", "i2pd_version",
     "my_destination", "host_service", "connect", "listen",
-    "bridge", "Bridge",
+    "bridge", "Bridge", "visitor", "Visitor",
     "I2PSocket", "I2PListener", "b32_address",
     "I2PError", "I2PBinaryNotFound", "I2PBootstrapTimeout", "I2PDataDirLocked",
     "SAMError",
@@ -1235,6 +1235,22 @@ class I2pdManager:
     def open_session(self, name: str, persistent: bool) -> SamSession:
         return self._session(name, persistent)
 
+    def visitor(self) -> SamSession:
+        """See the module's :func:`visitor`."""
+        assert self._sam_port is not None
+        name = f"visitor-{secrets.token_urlsafe(9)}"
+        session = SamSession(
+            "127.0.0.1", self._sam_port, session_id=f"basic-i2p-{name}",
+            options={"i2cp.dontPublishLeaseSet": "true"},
+        )
+        session.create()
+        # those closed since are forgotten, so that a long run does not gather them
+        for old in [n for n, s in self._sessions.items() if not s.is_open()]:
+            del self._sessions[old]
+            self._session_kinds.pop(old, None)
+        self._sessions[name], self._session_kinds[name] = session, False
+        return session
+
     def sam_port(self) -> int:
         assert self._sam_port is not None
         return self._sam_port
@@ -1582,6 +1598,39 @@ def bridge(name: str, *, persistent: bool = True) -> Bridge:
     """
     with _lock:
         return _running_manager().bridge(name, persistent)
+
+
+class Visitor:
+    """An address that dials and cannot be dialled. Close it when done with it."""
+
+    def __init__(self, session: SamSession) -> None:
+        self._session = session
+
+    def connect(self, dest: str, timeout: float | None = None) -> I2PSocket:
+        """Open a stream to another I2P destination, as :func:`connect` does."""
+        return self._session.connect(dest, timeout=timeout)
+
+    def close(self) -> None:
+        """Let go of the address: its streams end with it."""
+        self._session.close()
+
+    def __enter__(self) -> Visitor:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+def visitor() -> Visitor:
+    """An address of its own to dial from, new each time and kept nowhere.
+
+    I2P's directory is not told of it: whoever is dialled can answer, and nobody can
+    look up whether it is still there. ``connect(persistent=False)`` is a new address
+    too, but one in the directory, as every address that can be dialled is. Raises if
+    i2pd isn't running.
+    """
+    with _lock:
+        return Visitor(_running_manager().visitor())
 
 
 def stop() -> None:

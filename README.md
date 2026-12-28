@@ -137,6 +137,13 @@ b = basic_i2p.bridge("my-other-program")   # b.host, b.port, b.address, b.privat
 
 With `persistent=False` the address is a new one each time, and its key is not kept.
 
+**Dial without being found.** Every address that can be dialled is in I2P's directory, where anybody can look whether it is still there. `visitor()` gives a new one that only dials and is not in the directory:
+
+```python
+with basic_i2p.visitor() as me:
+    sock = me.connect("abc....b32.i2p")
+```
+
 ### Updating the pinned i2pd version
 
 The version is pinned in `basic_i2p/__init__.py` (`I2PD_VERSION`).

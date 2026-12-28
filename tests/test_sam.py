@@ -395,3 +395,27 @@ def test_create_rejects_tampered_private_key(sam):
                    pub_b64=_make_dest(3), priv_b64=_make_dest(3) + " EXTRA=1")
     with pytest.raises(SAMError):
         s.create()
+
+
+def test_a_visitor_is_new_each_time_and_not_in_the_directory(sam, monkeypatch):
+    import basic_i2p
+    said = []
+    real = basic_i2p._sam.SamConnection.command
+
+    def command(self, line, **how):
+        said.append(line)
+        return real(self, line, **how)
+
+    monkeypatch.setattr(basic_i2p._sam.SamConnection, "command", command)
+    mgr = basic_i2p.I2pdManager()
+    mgr._sam_port = sam.port
+    monkeypatch.setattr(basic_i2p, "_running_manager", lambda: mgr)
+    with basic_i2p.visitor() as one:
+        assert len(mgr._sessions) == 1
+    other = basic_i2p.visitor()
+    assert len(mgr._sessions) == 1  # the one that was closed is forgotten
+    made = [line for line in said if line.startswith("SESSION CREATE")]
+    assert len(made) == 2 and made[0].split()[3] != made[1].split()[3]
+    assert all("i2cp.dontPublishLeaseSet=true" in line for line in made)
+    assert one._session.session_id != other._session.session_id
+    other.close()
