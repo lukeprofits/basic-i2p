@@ -11,6 +11,7 @@ from __future__ import annotations
 import http.server
 import shutil
 import threading
+import time
 
 import pytest
 import requests
@@ -95,6 +96,23 @@ def test_host_and_connect_loopback(running):
     finally:
         httpd.shutdown()
         httpd.server_close()   # close the listening socket (else ResourceWarning)
+
+
+@requires_i2pd
+def test_i2pd_writes_on_after_its_log_was_cut(running):
+    """It appends: a file cut in place does not get a hole as long as it was."""
+    log = basic_i2p.log_path()
+    assert log.stat().st_size > 0
+    with log.open("r+b") as f:
+        f.truncate(0)
+    with pytest.raises(basic_i2p.SAMError):
+        basic_i2p.connect("a" * 52 + ".b32.i2p", timeout=20)  # which it logs
+    for _ in range(50):
+        if log.stat().st_size:
+            break
+        time.sleep(0.2)
+    data = log.read_bytes()
+    assert data and not data.startswith(b"\0")
 
 
 @requires_i2pd

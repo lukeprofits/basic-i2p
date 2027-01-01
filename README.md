@@ -62,6 +62,7 @@ conn.close()
 
 # Housekeeping
 basic_i2p.is_running()               # → True
+basic_i2p.log_path()                 # → i2pd's log; cut it now and then if you run for months
 basic_i2p.proxy_url()                # → the same proxy URL (raises if not running)
 basic_i2p.my_destination()           # → your stable "<b32>.i2p" address
 basic_i2p.i2pd_version()             # → "2.60.0" (the running router)

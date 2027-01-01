@@ -150,6 +150,7 @@ class I2PDataDirLocked(I2PError):
 # private module. (It is defined in _sam to keep that module standalone.)
 __all__ = [
     "ensure_running", "start", "is_running", "proxy_url", "stop", "i2pd_version",
+    "log_path",
     "my_destination", "host_service", "connect", "listen",
     "bridge", "Bridge", "visitor", "Visitor",
     "I2PSocket", "I2PListener", "b32_address",
@@ -1528,6 +1529,13 @@ def is_running() -> bool:
     """True if i2pd is running and ready in this process."""
     with _lock:
         return _manager is not None and _manager.is_running()
+
+
+def log_path() -> Path:
+    """Where i2pd writes its log. Nothing here keeps it small: it grows by some
+    tens of megabytes a day under load, so a program that runs for months should
+    cut it now and then. i2pd appends to it, and writes on after it was cut."""
+    return _get_data_dir() / _I2PD_LOG_NAME
 
 
 def proxy_url() -> str:
